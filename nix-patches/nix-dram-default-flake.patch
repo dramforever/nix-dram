@@ -21,18 +21,18 @@ index 530334e03..2f5729c65 100644
  enum class Realise {
      /**
 diff --git a/src/libcmd/installables.cc b/src/libcmd/installables.cc
-index 82edbfca0..974887fac 100644
+index 6d3b333c4..5b8250f64 100644
 --- a/src/libcmd/installables.cc
 +++ b/src/libcmd/installables.cc
-@@ -20,6 +20,7 @@
- #include "nix/expr/eval-cache.hh"
+@@ -22,6 +22,7 @@
  #include "nix/fetchers/registry.hh"
  #include "nix/store/build-result.hh"
+ #include "nix/util/strings-inline.hh"
 +#include "nix/util/config-global.hh"
  
  #include <nlohmann/json.hpp>
  
-@@ -41,6 +42,23 @@ void completeFlakeInputAttrPath(
+@@ -43,6 +44,23 @@ void completeFlakeInputAttrPath(
      }
  }
  
@@ -56,7 +56,7 @@ index 82edbfca0..974887fac 100644
  MixFlakeOptions::MixFlakeOptions()
  {
      auto category = "Common flake-related options";
-@@ -327,23 +345,38 @@ void completeFlakeRefWithFragment(
+@@ -329,22 +347,36 @@ void completeFlakeRefWithFragment(
      /* Look for flake output attributes that match the
         prefix. */
      try {
@@ -90,16 +90,14 @@ index 82edbfca0..974887fac 100644
 +                : expandTilde(std::string(prefix.substr(0, hash)));
  
              // TODO: ideally this would use the command base directory instead of assuming ".".
-             auto flakeRef =
--                parseFlakeRef(fetchSettings, expandTilde(flakeRefS), std::filesystem::current_path().string());
-+                parseFlakeRef(
-+                fetchSettings,
+-            auto flakeRef = parseFlakeRef(expandTilde(flakeRefS), std::filesystem::current_path().string());
++            auto flakeRef = parseFlakeRef(
 +                expandTilde(flakeRefS),
 +                isAttrPath ? std::optional<std::string>{} : std::filesystem::current_path().string());
  
              auto evalCache = openEvalCache(
                  *evalState, make_ref<flake::LockedFlake>(lockFlake(flakeSettings, *evalState, flakeRef, lockFlags)));
-@@ -353,6 +386,7 @@ void completeFlakeRefWithFragment(
+@@ -354,6 +386,7 @@ void completeFlakeRefWithFragment(
              if (prefixRoot == ".") {
                  attrPathPrefixes.clear();
              }
@@ -107,7 +105,7 @@ index 82edbfca0..974887fac 100644
              /* Complete 'fragment' relative to all the
                 attrpath prefixes as well as the root of the
                 flake. */
-@@ -378,8 +412,14 @@ void completeFlakeRefWithFragment(
+@@ -379,8 +412,14 @@ void completeFlakeRefWithFragment(
                          auto attrPath2 = (*attr)->getAttrPath(attr2);
                          /* Strip the attrpath prefix. */
                          attrPath2.erase(attrPath2.begin(), attrPath2.begin() + attrPathPrefix.size());
@@ -123,7 +121,7 @@ index 82edbfca0..974887fac 100644
                      }
                  }
              }
-@@ -417,7 +457,7 @@ void completeFlakeRef(AddCompletions & completions, ref<Store> store, std::strin
+@@ -418,7 +457,7 @@ void completeFlakeRef(AddCompletions & completions, ref<Store> store, std::strin
              if (!hasPrefix(prefix, "flake:") && hasPrefix(from, "flake:")) {
                  std::string from2(from, 6);
                  if (hasPrefix(from2, prefix))
@@ -132,26 +130,23 @@ index 82edbfca0..974887fac 100644
              } else {
                  if (hasPrefix(from, prefix))
                      completions.add(from);
-@@ -505,10 +545,14 @@ Installables SourceExprCommand::parseInstallables(ref<Store> store, std::vector<
+@@ -506,8 +545,13 @@ Installables SourceExprCommand::parseInstallables(ref<Store> store, std::vector<
              }
  
              try {
 +                bool isAttrPath = std::regex_match(std::string { prefix }, attrPathRegex);
 +
                  auto [flakeRef, fragment] =
--                    parseFlakeRefWithFragment(fetchSettings, std::string{prefix}, absPath(getCommandBaseDir()));
--                result.push_back(
--                    make_ref<InstallableFlake>(
+-                    parseFlakeRefWithFragment(std::string{prefix}, absPath(getCommandBaseDir()));
 +                    isAttrPath
-+                    ? std::pair { parseFlakeRef(fetchSettings, installablesSettings.getDefaultFlake(s), {}), std::string { prefix } }
-+                    : parseFlakeRefWithFragment(fetchSettings, std::string { prefix }, absPath(getCommandBaseDir()));
++                    ? std::pair { parseFlakeRef(installablesSettings.getDefaultFlake(s), {}), std::string { prefix } }
++                    : parseFlakeRefWithFragment(std::string { prefix }, absPath(getCommandBaseDir()));
 +
-+                result.push_back(make_ref<InstallableFlake>(
+                 result.push_back(
+                     make_ref<InstallableFlake>(
                          this,
-                         getEvalState(),
-                         std::move(flakeRef),
 diff --git a/src/nix/search.cc b/src/nix/search.cc
-index d7616bcfb..d40b91bf5 100644
+index dfe0d61cf..b1902197f 100644
 --- a/src/nix/search.cc
 +++ b/src/nix/search.cc
 @@ -25,8 +25,9 @@ std::string wrap(std::string prefix, std::string s)
@@ -216,7 +211,7 @@ index d7616bcfb..d40b91bf5 100644
          std::vector<boost::regex> regexes;
          std::vector<boost::regex> excludeRegexes;
 diff --git a/tests/functional/flakes/flakes.sh b/tests/functional/flakes/flakes.sh
-index 948289a40..776b775ac 100755
+index 3941b27b0..96807302c 100755
 --- a/tests/functional/flakes/flakes.sh
 +++ b/tests/functional/flakes/flakes.sh
 @@ -89,7 +89,7 @@ nix build -o "$TEST_ROOT/result" flake1#foo
@@ -229,10 +224,10 @@ index 948289a40..776b775ac 100755
  
  nix build -o "$TEST_ROOT/result" "$flake1Dir"
 diff --git a/tests/functional/search.sh b/tests/functional/search.sh
-index ffcbebf3e..6615679e5 100755
+index 5965dc398..2a0f779b5 100755
 --- a/tests/functional/search.sh
 +++ b/tests/functional/search.sh
-@@ -2,43 +2,42 @@
+@@ -2,29 +2,28 @@
  
  source common.sh
  
@@ -271,7 +266,9 @@ index ffcbebf3e..6615679e5 100755
  
  ## Tests for multiple regex/match highlighting
  
- e=$'\x1b' # grep doesn't support \e, \033 or even \x1b
+@@ -33,15 +32,15 @@ e=$'\x1b' # grep doesn't support \e, \033 or even \x1b
+ (( $(nix search -f search.nix '' 'oo' | grep -c "$e") == 0 ))
+ export CLICOLOR_FORCE=1
  # Multiple overlapping regexes
 -(( $(nix search -f search.nix '' 'oo' 'foo' 'oo' | grep -c "$e\[32;1mfoo$e\\[0;1m") == 1 ))
 -(( $(nix search -f search.nix '' 'broken b' 'en bar' | grep -c "$e\[32;1mbroken bar$e\\[0m") == 1 ))
@@ -286,6 +283,6 @@ index ffcbebf3e..6615679e5 100755
  # NOTE: This does not work with `grep -c` because it counts the two 'b's in 'broken bar' as one matched line
 -(( $(nix search -f search.nix '' 'b' | grep -Eo "$e\[32;1mb$e\[(0|0;1)m" | wc -l) == 3 ))
 +(( $(nix search -f search.nix 'b' | grep -Eo "$e\[32;1mb$e\[(0|0;1)m" | wc -l) == 3 ))
+ unset CLICOLOR_FORCE
  
  ## Tests for --exclude
- (( $(nix search -f search.nix ^ -e hello | grep -c hello) == 0 ))

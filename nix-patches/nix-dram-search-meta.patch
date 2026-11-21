@@ -1,5 +1,5 @@
 diff --git a/src/nix/search.cc b/src/nix/search.cc
-index d7616bcfb..e0d4e8365 100644
+index dfe0d61cf..5bb156ac0 100644
 --- a/src/nix/search.cc
 +++ b/src/nix/search.cc
 @@ -10,6 +10,8 @@

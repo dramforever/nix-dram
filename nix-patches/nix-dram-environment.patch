@@ -1,8 +1,8 @@
 diff --git a/src/libstore/globals.cc b/src/libstore/globals.cc
-index 5e6240884..239cc6730 100644
+index dfc3bd4c0..1a79aaaa5 100644
 --- a/src/libstore/globals.cc
 +++ b/src/libstore/globals.cc
-@@ -124,6 +124,8 @@ void loadConfFile(AbstractConfig & config)
+@@ -125,6 +125,8 @@ void loadConfFile(AbstractConfig & config)
         ~/.nix/nix.conf or the command line. */
      config.resetOverridden();
  
@@ -11,7 +11,7 @@ index 5e6240884..239cc6730 100644
      auto files = nixUserConfFiles();
      for (auto file = files.rbegin(); file != files.rend(); file++) {
          applyConfigFile(file->string());
-@@ -427,6 +429,60 @@ unsigned int MaxBuildJobsSetting::parse(const std::string & str) const
+@@ -428,6 +430,60 @@ unsigned int MaxBuildJobsSetting::parse(const std::string & str) const
              throw UsageError("configuration setting '%s' should be 'auto' or an integer", name);
      }
  }
@@ -73,7 +73,7 @@ index 5e6240884..239cc6730 100644
  template<>
  LocalSettings::ExternalBuilders BaseSetting<LocalSettings::ExternalBuilders>::parse(const std::string & str) const
 diff --git a/src/libstore/include/nix/store/globals.hh b/src/libstore/include/nix/store/globals.hh
-index 34eab7f88..536a52f1b 100644
+index 7e9306acb..b0ba9ab37 100644
 --- a/src/libstore/include/nix/store/globals.hh
 +++ b/src/libstore/include/nix/store/globals.hh
 @@ -98,6 +98,24 @@ public:
@@ -197,10 +197,10 @@ index 000000000..08c5a6e3f
 +
 +killDaemon
 diff --git a/tests/functional/meson.build b/tests/functional/meson.build
-index 8fdaf4ffe..0a4e333e5 100644
+index b0f44ee66..f07b68f5b 100644
 --- a/tests/functional/meson.build
 +++ b/tests/functional/meson.build
-@@ -181,6 +181,7 @@ suites = [
+@@ -189,6 +189,7 @@ suites = [
        'user-envs-migration.sh',
        'user-envs.sh',
        'why-depends.sh',

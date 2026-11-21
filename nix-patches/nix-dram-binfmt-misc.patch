@@ -1,11 +1,11 @@
 diff --git a/src/libstore/include/nix/store/local-settings.hh b/src/libstore/include/nix/store/local-settings.hh
-index 8e4833591..057930c9e 100644
+index 8f1ad682d..20f4898e7 100644
 --- a/src/libstore/include/nix/store/local-settings.hh
 +++ b/src/libstore/include/nix/store/local-settings.hh
-@@ -737,6 +737,63 @@ public:
+@@ -730,6 +730,63 @@ public:
       * derivation, or else returns a null pointer.
       */
-     const ExternalBuilder * findExternalDerivationBuilderIfSupported(const Derivation & drv);
+     const ExternalBuilder * findExternalDerivationBuilderIfSupported(const BasicDerivation & drv);
 +
 +    Setting<StringMap> binfmtMisc{
 +        this,
@@ -67,10 +67,10 @@ index 8e4833591..057930c9e 100644
  
  template<>
 diff --git a/src/libstore/linux/build/chroot-linux-derivation-builder.hh b/src/libstore/linux/build/chroot-linux-derivation-builder.hh
-index bee6e4659..62a3750b2 100644
+index a0cb62958..1c4cb7e72 100644
 --- a/src/libstore/linux/build/chroot-linux-derivation-builder.hh
 +++ b/src/libstore/linux/build/chroot-linux-derivation-builder.hh
-@@ -25,18 +25,20 @@ struct ChrootLinuxDerivationBuilder : ChrootDerivationBuilder, LinuxDerivationBu
+@@ -25,6 +25,13 @@ struct ChrootLinuxDerivationBuilder : ChrootDerivationBuilder, LinuxDerivationBu
       */
      bool usingUserNamespace = true;
  
@@ -84,20 +84,21 @@ index bee6e4659..62a3750b2 100644
      /**
       * The cgroup of the builder, if any.
       */
-     std::optional<std::filesystem::path> cgroup;
- 
+@@ -33,12 +40,7 @@ struct ChrootLinuxDerivationBuilder : ChrootDerivationBuilder, LinuxDerivationBu
      ChrootLinuxDerivationBuilder(
--        LocalStore & store, std::shared_ptr<DerivationBuilderCallbacks> miscMethods, DerivationBuilderParams params)
--        : DerivationBuilderImpl{store, miscMethods, params}
+         std::shared_ptr<BuildingStore> store,
+         std::shared_ptr<DerivationBuilderCallbacks> miscMethods,
+-        DerivationBuilderParams params)
+-        : UnixDerivationBuilderImpl{store, miscMethods, params}
 -        , ChrootDerivationBuilder{store, miscMethods, params}
 -        , LinuxDerivationBuilder{store, miscMethods, params}
 -    {
 -    }
-+        LocalStore & store, std::shared_ptr<DerivationBuilderCallbacks> miscMethods, DerivationBuilderParams params);
++        DerivationBuilderParams params);
  
      uid_t sandboxUid();
  
-@@ -59,6 +61,12 @@ struct ChrootLinuxDerivationBuilder : ChrootDerivationBuilder, LinuxDerivationBu
+@@ -61,6 +63,12 @@ struct ChrootLinuxDerivationBuilder : ChrootDerivationBuilder, LinuxDerivationBu
      void killSandbox(bool getStats) override;
  
      void addDependencyImpl(const StorePath & path) override;
@@ -111,10 +112,10 @@ index bee6e4659..62a3750b2 100644
  
  } // namespace nix
 diff --git a/src/libstore/linux/build/linux-derivation-builder.cc b/src/libstore/linux/build/linux-derivation-builder.cc
-index 310f796de..03479bfee 100644
+index 31b64cfdf..26b5e8f7e 100644
 --- a/src/libstore/linux/build/linux-derivation-builder.cc
 +++ b/src/libstore/linux/build/linux-derivation-builder.cc
-@@ -394,6 +394,26 @@ static void doBind(
+@@ -412,6 +412,26 @@ static void doBind(
      }
  }
  
@@ -141,17 +142,19 @@ index 310f796de..03479bfee 100644
  static const std::filesystem::path procPath = "/proc";
  
  void LinuxDerivationBuilder::enterChroot()
-@@ -427,6 +447,23 @@ void LinuxDerivationBuilder::enterChroot()
+@@ -449,6 +469,25 @@ void LinuxDerivationBuilder::enterChroot()
      });
  }
  
 +ChrootLinuxDerivationBuilder::ChrootLinuxDerivationBuilder(
-+    LocalStore & store, std::shared_ptr<DerivationBuilderCallbacks> miscMethods, DerivationBuilderParams params)
-+    : DerivationBuilderImpl{store, miscMethods, params}
++    std::shared_ptr<BuildingStore> store,
++    std::shared_ptr<DerivationBuilderCallbacks> miscMethods,
++    DerivationBuilderParams params)
++    : UnixDerivationBuilderImpl{store, miscMethods, params}
 +    , ChrootDerivationBuilder{store, miscMethods, params}
 +    , LinuxDerivationBuilder{store, miscMethods, params}
 +{
-+    const auto & binfmtMiscMap = store.config->getLocalSettings().binfmtMisc.get();
++    const auto & binfmtMiscMap = store->getLocalSettings().binfmtMisc.get();
 +    auto binfmtMiscGot = binfmtMiscMap.find(drv.platform);
 +
 +    if (binfmtMiscGot != binfmtMiscMap.end()) {
@@ -165,7 +168,7 @@ index 310f796de..03479bfee 100644
  uid_t ChrootLinuxDerivationBuilder::sandboxUid()
  {
      return usingUserNamespace ? (!buildUser || buildUser->getUIDCount() == 1 ? 1000 : 0) : buildUser->getUID();
-@@ -549,6 +586,17 @@ void ChrootLinuxDerivationBuilder::startChild()
+@@ -570,6 +609,17 @@ void ChrootLinuxDerivationBuilder::startChild()
  
      usingUserNamespace = userNamespacesSupported();
  
@@ -183,7 +186,7 @@ index 310f796de..03479bfee 100644
      Pipe sendPid;
      sendPid.create();
  
-@@ -628,12 +676,38 @@ void ChrootLinuxDerivationBuilder::startChild()
+@@ -649,12 +699,38 @@ void ChrootLinuxDerivationBuilder::startChild()
          uid_t hostGid = buildUser ? buildUser->getGID() : getgid();
          uid_t nrIds = buildUser ? buildUser->getUIDCount() : 1;
  
@@ -225,7 +228,7 @@ index 310f796de..03479bfee 100644
      } else {
          debug("note: not using a user namespace");
          if (!buildUser)
-@@ -837,6 +911,16 @@ void ChrootLinuxDerivationBuilder::enterChroot()
+@@ -857,6 +933,16 @@ void ChrootLinuxDerivationBuilder::enterChroot()
      if (mount("none", (chrootRootDir / "proc").c_str(), "proc", 0, 0) == -1)
          throw SysError("mounting /proc");
  
@@ -242,7 +245,7 @@ index 310f796de..03479bfee 100644
      /* Mount sysfs on /sys. */
      if (buildUser && buildUser->getUIDCount() != 1) {
          createDirs(chrootRootDir / "sys");
-@@ -923,6 +1007,9 @@ void ChrootLinuxDerivationBuilder::enterChroot()
+@@ -943,6 +1029,9 @@ void ChrootLinuxDerivationBuilder::enterChroot()
  
  void ChrootLinuxDerivationBuilder::setUser()
  {
@@ -252,8 +255,8 @@ index 310f796de..03479bfee 100644
      preserveDeathSignal([this]() {
          /* Switch to the sandbox uid/gid in the user namespace,
             which corresponds to the build user or calling user in
-@@ -986,4 +1073,97 @@ void ChrootLinuxDerivationBuilder::addDependencyImpl(const StorePath & path)
-         throw Error("could not add path '%s' to sandbox: %s", store.printStorePath(path), statusToString(status));
+@@ -1008,4 +1097,97 @@ void ChrootLinuxDerivationBuilder::addDependencyImpl(const StorePath & path)
+         throw Error("could not add path '%s' to sandbox: %s", store->printStorePath(path), statusToString(status));
  }
  
 +/* Mounting binfmt_misc in a userns creates a new binfmt_misc instance and
@@ -350,11 +353,11 @@ index 310f796de..03479bfee 100644
 +}
 +
  } // namespace nix
-diff --git a/src/libstore/unix/build/derivation-builder.cc b/src/libstore/unix/build/derivation-builder.cc
-index 386d3f863..692823bc9 100644
---- a/src/libstore/unix/build/derivation-builder.cc
-+++ b/src/libstore/unix/build/derivation-builder.cc
-@@ -1805,6 +1805,25 @@ std::unique_ptr<DerivationBuilder, DerivationBuilderDeleter> makeDerivationBuild
+diff --git a/src/libstore/unix/build/unix-derivation-builder.cc b/src/libstore/unix/build/unix-derivation-builder.cc
+index d6e03d82a..0d22478b7 100644
+--- a/src/libstore/unix/build/unix-derivation-builder.cc
++++ b/src/libstore/unix/build/unix-derivation-builder.cc
+@@ -1111,6 +1111,25 @@ std::unique_ptr<DerivationBuilder, DerivationBuilderDeleter> makeDerivationBuild
  
          useSandbox = false;
      }
@@ -367,13 +370,13 @@ index 386d3f863..692823bc9 100644
 +            assert(params.drvOptions.noChroot);
 +            throw Error(
 +                "Derivation '%s' has '__noChroot' set, but its platform '%s' has binfmt-misc configuration. This is not supported.",
-+                store.printStorePath(params.drvPath),
++                storeDirConfig.printStorePath(params.drvPath),
 +                params.drv.platform);
 +        } else {
 +            assert(localSettings.sandboxMode == smDisabled);
 +            throw Error(
 +                "Derivation '%s' is for platform '%s', which has binfmt-misc configuration, but 'sandbox' is set to 'false'. This is not supported.",
-+                store.printStorePath(params.drvPath),
++                storeDirConfig.printStorePath(params.drvPath),
 +                params.drv.platform);
 +        }
 +    }
@@ -392,10 +395,10 @@ index 0b6bef7bc..1da8e9ee2 100644
 +
  } // namespace nix
 diff --git a/src/libutil/linux/linux-namespaces.cc b/src/libutil/linux/linux-namespaces.cc
-index 5ad9bfc9d..02d11b830 100644
+index 38cced822..15d29c870 100644
 --- a/src/libutil/linux/linux-namespaces.cc
 +++ b/src/libutil/linux/linux-namespaces.cc
-@@ -87,6 +87,78 @@ bool mountAndPidNamespacesSupported()
+@@ -92,6 +92,78 @@ bool mountAndPidNamespacesSupported()
      return res;
  }
  
@@ -473,4 +476,4 @@ index 5ad9bfc9d..02d11b830 100644
 +
  //////////////////////////////////////////////////////////////////////
  
- static AutoCloseFD fdSavedMountNamespace;
+ AutoCloseFD fdSavedMountNamespace;
